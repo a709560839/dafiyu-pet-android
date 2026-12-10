@@ -8,8 +8,6 @@
 > 包名：`io.dsh.pet.ai` · minSdk 26 · targetSdk 35  
 > 构建产物：32/64 位通用 APK（无原生 `.so`）
 
-![主界面](screenshots/01-main.webp)
-
 ## 功能
 
 - **115 个 VP9-alpha 透明动画**，双 WebView 视频交叉淡入

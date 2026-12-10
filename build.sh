@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-SDK=/root/sdk
+SDK=${ANDROID_HOME:-/root/sdk}
 AJ=$SDK/android-35/android.jar
 FR=/usr/share/android-framework-res/framework-res.apk
 D8=$SDK/android-14/lib/d8.jar
