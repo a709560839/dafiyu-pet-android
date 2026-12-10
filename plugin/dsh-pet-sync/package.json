@@ -1,0 +1,22 @@
+{
+  "name": "dsh-pet-sync",
+  "version": "0.9.1",
+  "description": "把 DSH 的实时工作状态暴露成本机 HTTP（/pet-state），供独立桌宠 App 轮询",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "license": "MIT"
+}

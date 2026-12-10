@@ -1,0 +1,10 @@
+Nekowhale sticker knowledge base
+https://github.com/Loping151/dsh-nekowhale-stickers
+
+Sticker artwork and annotations by 可以叫我云大人 / 雾雪
+Bilibili: https://space.bilibili.com/103739
+Website: https://kiriyuki.com
+
+Character design: 大肥鱼 based on ZipZipPipe and 上善无形; GPT娘 based on ZipZipPipe.
+Knowledge data and artwork are licensed CC BY-NC 4.0.
+App integration code is separate; this app is non-commercial.

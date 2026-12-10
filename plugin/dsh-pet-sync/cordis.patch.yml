@@ -1,0 +1,4 @@
+# dsh-pet-sync bundle patch：一个宿主侧插件行（只监听事件 + 起一个回环 HTTP）
+- insert:
+    - id: dsh-pet-sync
+      name: dsh-pet-sync

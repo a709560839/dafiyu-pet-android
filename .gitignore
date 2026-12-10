@@ -1,0 +1,55 @@
+# Build output
+build/
+dist/
+*.apk
+*.aab
+*.idsig
+*.apk.idsig
+
+# Signing material
+pet.keystore
+*.keystore
+*.jks
+*.p12
+
+# Local config / secrets
+local.properties
+.env
+.env.*
+*.key
+*secret*
+
+# Old plugin bundles: source lives in plugin/, release asset is the latest .tgz
+assets/dsh-pet-sync-0.1.*.tgz
+assets/dsh-pet-sync-0.2.*.tgz
+assets/dsh-pet-sync-0.3.*.tgz
+assets/dsh-pet-sync-0.4.*.tgz
+assets/dsh-pet-sync-0.5.*.tgz
+assets/dsh-pet-sync-0.6.*.tgz
+assets/dsh-pet-sync-0.7.*.tgz
+assets/dsh-pet-sync-0.8.*.tgz
+assets/dsh-pet-sync-0.9.0.tgz
+
+# Third-party font is intentionally not redistributed; see assets/fonts/README.md
+assets/fonts/candy.ttf
+
+# IDE / OS
+.idea/
+.gradle/
+*.iml
+.DS_Store
+
+HANDOFF.md
+APK_INDEX.md
+HARMONYOS_HANDOFF.md
+
+.pet-keystore-pass
+*.keystore.backup-*
+*.keystore.new
+local-private/
+screenshots/
+PUBLIC_RELEASE_NOTES.md
+PUBLIC_CHANGELOG.md
+VERSION_HISTORY.md
+docs/README_LEGACY_1.0.md
+assets/dsh-pet-sync-*.tgz

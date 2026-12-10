@@ -1,0 +1,95 @@
+# 大肥鱼桌宠 · Android
+
+把 [dsh-pet](https://github.com/PC2005-cloud/dsh-pet) 的透明动画桌宠带到 Android。
+
+悬浮在桌面上的桌宠，支持拖拽甩抛、物理碰撞、多宠、对话、碎碎念、表情包、TTS、DSH 工作状态同步和小游戏。
+
+> 当前版本：**1.5.8** · versionCode **10508**  
+> 包名：`io.dsh.pet.ai` · minSdk 26 · targetSdk 35  
+> 构建产物：32/64 位通用 APK（无原生 `.so`）
+
+![主界面](screenshots/01-main.webp)
+
+## 功能
+
+- **115 个 VP9-alpha 透明动画**，双 WebView 视频交叉淡入
+- **悬浮桌宠**：无障碍 `TYPE_ACCESSIBILITY_OVERLAY` 或普通悬浮窗
+- **物理拖拽**：弹簧跟手、松手抛掷、重力抛物线、边缘反弹、拖拽倾斜
+- **多宠碰撞**：横向弹飞、撞击动画、短暂眩晕
+- **对话**：OpenAI 兼容接口，支持图片、长期记忆、好感度、六维情绪
+- **碎碎念**：定时/手动，可配表情包，可 TTS
+- **DSH 联动**：
+  - 接管模式：聊天交给 DSH Agent
+  - 仅命令模式：普通聊天走 App 模型，命令才进 DSH
+  - 固定会话：`名称-对话` / `名称-碎碎念` / `名称-命令`
+  - 读屏吐槽：本机截图或 DSH 主机截图（Windows/Linux/macOS）
+- **小游戏**：弹弓、手动吃白饭、原版自动吃白饭演出
+- **收纳**：贴边收纳、点小女仆唤回；全部收起时暂停计时
+- **点击音效**、**动作点播**、**状态页**、**备份/导入**
+
+## DSH 联动插件
+
+插件源码在 [`plugin/dsh-pet-sync`](plugin/dsh-pet-sync)，请从源码安装。它运行在 DSH 侧，默认监听 `3921`。App 启动时会自动探测：
+
+```text
+已保存地址
+→ 本机 3921–3930
+→ 局域网 3921 / 3922
+```
+
+也可以在「设置 → DSH 联动」里手动填写地址。
+
+## 构建
+
+本项目**不使用 Gradle**，直接调用 Android SDK 工具构建：
+
+```bash
+# 需要：JDK 17、Android SDK 35、d8、aapt2、zipalign、apksigner
+./build.sh
+```
+
+默认输出：
+
+```text
+dist/dafiyu-pet-<version>-universal.apk
+```
+
+指定版本：
+
+```bash
+VERSION_NAME=1.5.8 VERSION_CODE=10508 \
+OUTPUT=dafiyu-pet-1.5.8-universal.apk ./build.sh
+```
+
+签名由本地自备，签名材料和密码不会提交到仓库。
+
+## 架构
+
+```text
+src/io/dsh/pet/      Java 源码
+assets/pet/          WebView 动画链与配置
+assets/webm/         115 个透明 WebM
+assets/memes/        表情包
+plugin/dsh-pet-sync/ DSH Cordis 插件源码
+res/                 Android 资源
+build.sh             无 Gradle 构建脚本
+```
+
+## 隐私
+
+- App 不收集统计数据。
+- 对话、余额、TTS 请求直接发往你配置的服务商。
+- API Key 只保存在本机 SharedPreferences。
+- 读屏截图只保存在本机缓存，并按你的配置发送给当前对话模型。
+
+## 许可
+
+- **代码**：MIT，见 [LICENSE](LICENSE)。
+- **美术素材**：不适用 MIT，禁止商用，公开二创须署名，见 [ASSETS_NOTICE.md](ASSETS_NOTICE.md)。
+- 第三方说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+这是一个非商业二创项目，与 DeepSeek 官方无关。
+
+## 贡献
+
+欢迎提交 Issue / Pull Request。提交前请确认没有把 API Key、签名密钥、个人数据和第三方未授权素材带进仓库。详见 [CONTRIBUTING.md](CONTRIBUTING.md)。

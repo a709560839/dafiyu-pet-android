@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">大肥鱼桌宠</string>
+    <string name="acc_label">大肥鱼桌宠悬浮层</string>
+    <string name="acc_desc">用于把桌宠显示在所有应用之上。默认不读取屏幕内容；只有开启「前台应用感知」后才读取当前应用的包名/名称。</string>
+    <color name="bg">#080C15</color>
+</resources>
