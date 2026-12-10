@@ -25,6 +25,25 @@
 - **收纳**：贴边收纳、点小女仆唤回；全部收起时暂停计时
 - **点击音效**、**动作点播**、**状态页**、**备份/导入**
 
+## 安装
+
+从 [Releases](https://github.com/bblliia/dafiyu-pet-android/releases) 下载：
+
+```text
+dafiyu-pet-1.5.8-universal.apk
+```
+
+32/64 位通用包，安装后至少授予一项：
+
+- **无障碍服务**：推荐，窗口层级更稳定
+- **悬浮窗权限**：不需要无障碍，但部分系统会降低透明度
+
+APK SHA-256：
+
+```text
+4629f380a9999abf704834923e4ec82a5ccca1c33c46dbb6aa3028eb55982538
+```
+
 ## DSH 联动插件
 
 插件源码在 [`plugin/dsh-pet-sync`](plugin/dsh-pet-sync)，请从源码安装。它运行在 DSH 侧，默认监听 `3921`。App 启动时会自动探测：
