@@ -88,6 +88,12 @@ public final class SettingsStore {
     public boolean soulMemoryEnabled = false;
     public boolean hungerEnabled = false;
 
+    // 内置增强（原 LSPosed 模块能力，直接编译进 App）
+    public boolean doubleTapChat = true;
+    public boolean longPressChat = false;
+    public boolean hideOnCall = true;
+    public boolean disableAutoMove = false;
+
     public float gravity = 1400f;
     public float restitution = 0.78f;
     public float friction = 2.5f;
@@ -482,6 +488,10 @@ public final class SettingsStore {
         chatImageSeparate = sp.getBoolean("chatImageSeparate", true);
         soulMemoryEnabled = sp.getBoolean("soulMemoryEnabled", false);
         hungerEnabled = sp.getBoolean("hungerEnabled", false);
+        doubleTapChat = sp.getBoolean("doubleTapChat", true);
+        longPressChat = sp.getBoolean("longPressChat", false);
+        hideOnCall = sp.getBoolean("hideOnCall", true);
+        disableAutoMove = sp.getBoolean("disableAutoMove", false);
 
         gravity = sp.getFloat("gravity", 1400f);
         restitution = sp.getFloat("restitution", 0.78f);
@@ -634,6 +644,10 @@ public final class SettingsStore {
         e.putBoolean("chatImageSeparate", chatImageSeparate);
         e.putBoolean("soulMemoryEnabled", soulMemoryEnabled);
         e.putBoolean("hungerEnabled", hungerEnabled);
+        e.putBoolean("doubleTapChat", doubleTapChat);
+        e.putBoolean("longPressChat", longPressChat);
+        e.putBoolean("hideOnCall", hideOnCall);
+        e.putBoolean("disableAutoMove", disableAutoMove);
 
         e.putFloat("gravity", gravity);
         e.putFloat("restitution", restitution);

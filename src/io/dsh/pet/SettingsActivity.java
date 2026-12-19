@@ -844,9 +844,52 @@ public final class SettingsActivity extends Activity {
                     s.save();
                 }));
         card.addView(Ui.divider(this));
-        card.addView(switchRow("漫游保底", "随机动作长时间没抽到移动时，约一分钟自动漫游一次", s.roamGuarantee,
-                v -> {
+        // 两个漫游开关互斥：打开一个自动关掉另一个
+        if (s.disableAutoMove && s.roamGuarantee) {
+            s.roamGuarantee = false;
+            s.save();
+        }
+        final Ui.Toggle[] roamSw = new Ui.Toggle[1];
+        final Ui.Toggle[] moveSw = new Ui.Toggle[1];
+        LinearLayout roamRow = switchRow("漫游保底",
+                "随机动作长时间没抽到移动时，约一分钟自动漫游一次；打开会自动关闭「禁止自动移动」",
+                s.roamGuarantee, v -> {
                     s.roamGuarantee = v;
+                    if (v && s.disableAutoMove) {
+                        s.disableAutoMove = false;
+                        if (moveSw[0] != null) moveSw[0].setChecked(false);
+                    }
+                    s.save();
+                    PetManager.get(this).applySettings();
+                });
+        card.addView(roamRow);
+        LinearLayout moveRow = switchRow("禁止自动移动",
+                "桌宠不再自动漫游走动，手动拖动和甩飞不受影响；打开会自动关闭「漫游保底」",
+                s.disableAutoMove, v -> {
+                    s.disableAutoMove = v;
+                    if (v && s.roamGuarantee) {
+                        s.roamGuarantee = false;
+                        if (roamSw[0] != null) roamSw[0].setChecked(false);
+                    }
+                    s.save();
+                    PetManager.get(this).applySettings();
+                });
+        card.addView(moveRow);
+        roamSw[0] = toggleInRow(roamRow);
+        moveSw[0] = toggleInRow(moveRow);
+        card.addView(switchRow("双击打开悬浮聊天", "双击桌宠直接在当前屏幕弹出悬浮聊天窗；发送后保持打开并即时显示回复",
+                s.doubleTapChat, v -> {
+                    s.doubleTapChat = v;
+                    s.save();
+                }));
+        card.addView(switchRow("长按直接打开聊天页面", "开启后长按桌宠直接进入对话页；关闭时长按仍是九宫格菜单",
+                s.longPressChat, v -> {
+                    s.longPressChat = v;
+                    s.save();
+                }));
+        card.addView(switchRow("通话时收起桌宠", "打电话或微信语音/视频通话时彻底收起桌宠，通话结束自动恢复",
+                s.hideOnCall, v -> {
+                    s.hideOnCall = v;
                     s.save();
                     PetManager.get(this).applySettings();
                 }));
@@ -3386,6 +3429,13 @@ public final class SettingsActivity extends Activity {
     }
 
     /* ---------------- 通用控件 ---------------- */
+
+    private Ui.Toggle toggleInRow(LinearLayout row) {
+        for (int i = 0; i < row.getChildCount(); i++) {
+            if (row.getChildAt(i) instanceof Ui.Toggle) return (Ui.Toggle) row.getChildAt(i);
+        }
+        return null;
+    }
 
     private LinearLayout switchRow(String title, String desc, boolean value, Consumer<Boolean> change) {
         return switchRow(title, desc, value, change, true);
