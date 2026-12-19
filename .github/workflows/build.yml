@@ -1,0 +1,52 @@
+name: Build APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Android SDK 35 & Build-Tools
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Prepare build.sh environment
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/build-tools/35.0.0" >> "$GITHUB_PATH"
+
+          mkdir -p "$SDK/android-35" "$SDK/android-14/lib"
+          ln -sf "$SDK/platforms/android-35/android.jar" "$SDK/android-35/android.jar"
+          ln -sf "$SDK/build-tools/35.0.0/lib/d8.jar" "$SDK/android-14/lib/d8.jar"
+
+          sudo mkdir -p /usr/share/android-framework-res
+          sudo ln -sf "$SDK/platforms/android-35/android.jar" /usr/share/android-framework-res/framework-res.apk
+
+      - name: Run build.sh
+        env:
+          PET_KS_PASS: ${{ secrets.PET_KS_PASS || 'dafiyu-ci-keystore-pass' }}
+        run: |
+          VERSION_NAME="$(tr -d '\r\n' < version.txt)"
+          VERSION_NAME="$VERSION_NAME" bash build.sh
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dafiyu-pet-apk
+          path: dist/*.apk
