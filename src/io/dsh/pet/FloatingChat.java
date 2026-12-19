@@ -275,20 +275,35 @@ public final class FloatingChat {
             dismiss();
             return;
         }
+        // 原 LSPosed ModifyDoubleTap：开启双击悬浮聊天后，发送不再关闭窗口，
+        // 用户消息和回复直接渲染在面板里，宠物头顶气泡照常显示。
+        boolean keepOpen = s.doubleTapChat;
         input.setText("");
         ChatDraft.clear(ctx, pet.id());
-        hideKeyboard();
+        if (!keepOpen) hideKeyboard();
         busy = true;
         setSendEnabled(false);
-        listener.onSent();
+        if (keepOpen) {
+            addUser(text);
+            showTyping();
+        } else {
+            listener.onSent();
+        }
         ChatEngine.generate(ctx, pet.id(), text, r -> {
             busy = false;
             setSendEnabled(true);
-            if (r.ok) listener.onReply(r.text, r.image, r.sing);
-            else listener.onError(r.error);
+            if (keepOpen) removeTyping();
+            if (r.ok) {
+                if (keepOpen) addPet(r.text, r.image);
+                listener.onReply(r.text, r.image, r.sing);
+            } else if (keepOpen) {
+                addError(r.error);
+            } else {
+                listener.onError(r.error);
+            }
         });
-        // 输入完成即收起面板，回复走宠物头顶气泡（不把宠物挪走）
-        dismiss();
+        // 未开启常驻模式时保持原版：输入完成即收起面板，回复走宠物头顶气泡
+        if (!keepOpen) dismiss();
     }
 
     private void toggleTts() {
