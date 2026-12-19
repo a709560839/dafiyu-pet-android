@@ -357,6 +357,7 @@ public final class PetWindow {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN: {
                 menuPending = false;
+                suppressUp = false;
                 if (mgr.isMenuShowing()) mgr.dismissMenuForDrag();
                 mgr.ensureTicker();
                 cancelWalk();
@@ -382,6 +383,17 @@ public final class PetWindow {
                 cancelLongPress();
                 longPress = () -> {
                     if (!dragging && pressed) {
+                        if (SettingsStore.get(ctx).longPressChat) {
+                            // 原 LSPosed ModifyLongPress：长按直接进对话页，跳过九宫格菜单
+                            suppressUp = true;
+                            pressed = false;
+                            lastTapAt = 0;
+                            paused = true;
+                            js("PetAPI.setPaused(true)");
+                            mgr.haptic(12);
+                            mgr.openChat(this);
+                            return;
+                        }
                         paused = true;
                         js("PetAPI.setPaused(true)");
                         mgr.haptic(12);
@@ -537,6 +549,7 @@ public final class PetWindow {
 
     public boolean tick(double dt, long now) {
         boolean active = false;
+        if (walk != null && SettingsStore.get(ctx).disableAutoMove) cancelWalk();
         if (dragging) {
             double power = SettingsStore.get(ctx).throwPower;
             springVX = Physics.springStep(springVX, x, targetX, dt, power);
@@ -578,7 +591,7 @@ public final class PetWindow {
                 js("PetAPI.setFacingWalk(" + flightFacing + ")");
             }
             FxOverlay fx = mgr.fx();
-            if (fx != null && !SettingsStore.get(ctx).lowPerfMode) {
+            if (fx != null && fx.isAttached() && !SettingsStore.get(ctx).lowPerfMode) {
                 fx.addTrail(x + w * 0.5f, y + h * 0.62f);
             }
             if (out.bounced) {
@@ -1046,15 +1059,53 @@ public final class PetWindow {
         try { if (added) wm.updateViewLayout(root, params); } catch (Throwable ignored) {}
     }
 
-    public void onScreenChanged(int sw, int sh) {
-        screenW = sw;
-        screenH = sh;
-        try { bubble.onScreenChanged(sw, sh); } catch (Throwable ignored) {}
+    /**
+     * 旋转坐标迁移：屏幕内按可用宽度等比，右边缘溢出保持超出距离，
+     * 左侧露出保持原值，底部溢出保持超出地面的距离。
+     * 收纳保存的还原坐标也走这套换算。
+     */
+    public static float[] mapForRotation(float px, float py, int oldW, int oldH,
+                                         int newW, int newH, float pw) {
+        float x = px, y = py;
+        if (oldW <= 0 || oldH <= 0 || (oldW == newW && oldH == newH)) {
+            return new float[]{x, y};
+        }
+        Physics.Bounds oldB = Physics.bounds(oldW, oldH, pw);
+        Physics.Bounds newB = Physics.bounds(newW, newH, pw);
+        float edgeOldX = Math.max(1f, oldW - pw);
+        float edgeNewX = Math.max(0f, newW - pw);
+        if (x > 0f) {
+            if (x >= edgeOldX) {
+                x = edgeNewX + (x - edgeOldX);
+            } else {
+                x = x / edgeOldX * edgeNewX;
+            }
+        }
+        if (y >= (float) oldB.maxY) {
+            y = (float) newB.maxY + (y - (float) oldB.maxY);
+        } else if (oldB.maxY > 0) {
+            y = y / (float) oldB.maxY * (float) newB.maxY;
+        }
+        return new float[]{x, y};
+    }
+
+    public void onScreenChanged(int oldW, int oldH, int newW, int newH) {
+        screenW = newW;
+        screenH = newH;
+        try { bubble.onScreenChanged(newW, newH); } catch (Throwable ignored) {}
         if (mgr.isStashed()) return;
         // 旋转时旧行走目标仍按旧屏幕坐标，必须取消并重新夹取位置
         if (walk != null) {
             walk = null;
             js("PetAPI.endWalk()");
+        }
+        // 旋转迁移：中间区域按比例，贴边/出屏的偏移量原样保留
+        if (oldW > 0 && oldH > 0 && (oldW != newW || oldH != newH) && !dragging && !flying) {
+            float[] pos = mapForRotation(x, y, oldW, oldH, newW, newH, w);
+            x = pos[0];
+            y = pos[1];
+            targetX = x;
+            targetY = y;
         }
         Physics.Bounds b = Physics.bounds(screenW, screenH, w);
         x = clamp((float) b.minX, (float) b.maxX, x);
@@ -1065,6 +1116,7 @@ public final class PetWindow {
     }
 
     public void onGlobalSettingsChanged() {
+        if (SettingsStore.get(ctx).disableAutoMove) cancelWalk();
         applyAlpha();
         applyPassthrough();
         js("PetAPI.setRandomActions(" + SettingsStore.get(ctx).randomActions + ")");
@@ -1109,12 +1161,24 @@ public final class PetWindow {
     public void stashToEdge() {
         hideBubble();
         hideStatusBadge();
+        // 拖动时 WebView 会按速度倾斜、JS 会进入 drag 循环；收纳前先回正并结束拖动，
+        // 否则倾斜姿态和拖影会跟着一起收进右侧
+        visualTilt = 0;
+        springVX = 0;
+        springVY = 0;
+        try { if (squashAnim != null) squashAnim.cancel(); } catch (Throwable ignored) {}
+        try { root.setScaleX(1f); root.setScaleY(1f); } catch (Throwable ignored) {}
+        try { web.setRotation(0); root.setRotation(0); } catch (Throwable ignored) {}
+        js("PetAPI.endDrag()");
+        js("PetAPI.setFlightLock(false)");
         dragging = false;
         flying = false;
         vx = 0;
         vy = 0;
         x = screenW - w * 0.46f;
         y = screenH * 0.34f;
+        targetX = x;
+        targetY = y;
         params.x = winX();
         params.y = Math.round(y);
         syncTouch();
@@ -1284,6 +1348,13 @@ public final class PetWindow {
                                                 int durMs, int leadMs, int tailMs) {
             RoamDebug.log("JS onMove name=" + name + " dir=" + dir + " dist=" + dist
                     + " dur=" + durMs);
+            if (SettingsStore.get(ctx).disableAutoMove) {
+                main.post(() -> {
+                    RoamDebug.log("walk blocked: disableAutoMove");
+                    js("PetAPI.endWalk()");
+                });
+                return;
+            }
             main.post(() -> startWalk(dir, dist, durMs, leadMs, tailMs));
         }
 
@@ -1291,6 +1362,13 @@ public final class PetWindow {
                                                  int durMs, int leadMs, int tailMs) {
             RoamDebug.log("JS onMove2 name=" + name + " dirX=" + dirX + " dirY=" + dirY
                     + " dist=" + dist + " dur=" + durMs);
+            if (SettingsStore.get(ctx).disableAutoMove) {
+                main.post(() -> {
+                    RoamDebug.log("walk blocked: disableAutoMove");
+                    js("PetAPI.endWalk()");
+                });
+                return;
+            }
             main.post(() -> startWalk2(dirX, dirY, dist, durMs, leadMs, tailMs));
         }
         @JavascriptInterface public void onAnimationEnd(String name) {

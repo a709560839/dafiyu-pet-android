@@ -8,11 +8,13 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.app.KeyguardManager;
 import android.os.PowerManager;
+import android.telephony.TelephonyManager;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -114,6 +116,21 @@ public final class PetManager {
     private boolean aodHidden;
     private Boolean keyguardHiddenState = null;
     private Runnable keyguardPollTask, lockRemoveTask, restoreTask;
+    // 通话收起：原 LSPosed 模块的 ModifyHideOnCall，现直接内置
+    private boolean callHidden;
+    private boolean callPollScheduled;
+    private boolean fxHidden;
+    private final Runnable callPoll = new Runnable() {
+        @Override public void run() {
+            callPollScheduled = false;
+            pollCallState();
+            boolean keep = callHidden || (started && SettingsStore.get(app).hideOnCall);
+            if (keep && !callPollScheduled) {
+                callPollScheduled = true;
+                main.postDelayed(this, 2000);
+            }
+        }
+    };
     private String lastDshNotifyPose = "";
     private long lastDshNotifyAt = 0;
     private String lastDshBadge = "";
@@ -267,6 +284,7 @@ public final class PetManager {
 
         fx = new FxOverlay(ctx, wm, winType);
         fx.attach();
+        fxHidden = false;
 
         SettingsStore s = SettingsStore.get(app);
         RoamDebug.enabled = s.roamDebug;
@@ -288,6 +306,7 @@ public final class PetManager {
         timersPaused = false;
         startTimers();
         startKeyguardPoller();
+        ensureCallWatcher();
         startDsh();
         DshAutoConnect.ensure(app);
         ensureTicker();
@@ -309,11 +328,16 @@ public final class PetManager {
     }
 
     public void stop() {
+        // 用户主动停止时不保留通话收起状态，避免下次恢复把桌宠强拉回来
+        callHidden = false;
+        callPollScheduled = false;
+        main.removeCallbacks(callPoll);
         stopInternal(true);
     }
 
     private void stopInternal(boolean hide) {
         main.removeCallbacksAndMessages(null);
+        callPollScheduled = false;
         tickerRunning = false;
         if (sheet != null) {
             try { sheet.dismiss(); } catch (Throwable ignored) {}
@@ -370,6 +394,8 @@ public final class PetManager {
         uiModeBeforeOverlay = "";
         stopGame(false);
         for (PetWindow p : new ArrayList<>(windows)) {
+            // 关闭/重建前落盘坐标，否则从快捷开关重新唤起会回到默认右上角
+            try { p.savePositionNow(); } catch (Throwable ignored) {}
             try { p.destroy(); } catch (Throwable ignored) {}
         }
         windows.clear();
@@ -421,6 +447,7 @@ public final class PetManager {
         for (SettingsStore.PetSpec sp : s.pets) if (sp.active) { anyActive = true; break; }
         if (anyActive) timersPaused = false;
         startTimers();
+        ensureCallWatcher();
         if (dsh != null) { dsh.stop(); dsh = null; }
         startDsh();
         ensureTicker();
@@ -434,7 +461,7 @@ public final class PetManager {
         uiVisible = visible;
     }
 
-    /** 系统快捷开关：唤醒主宠并回到初始角落位置。 */
+    /** 系统快捷开关：唤醒主宠，保留上次位置。 */
     public void quickWakePrimary() {
         SettingsStore s = SettingsStore.get(app);
         s.enabled = true;
@@ -457,7 +484,8 @@ public final class PetManager {
         if (p != null) {
             p.setOverlayVisible(true);
             p.resumeAnimation();
-            p.resetToCorner();
+            // 不再 resetToCorner：磁贴重开应回到关闭前的位置，只做一次边界夹取
+            p.applyPosition();
         }
     }
 
@@ -467,7 +495,23 @@ public final class PetManager {
         }
     }
 
+    /** 特效层跟随桌宠一起隐藏/恢复，避免锁屏后拖影、粒子单独留在屏幕上继续播。 */
+    private void setFxVisible(boolean visible) {
+        fxHidden = !visible;
+        if (fx == null) return;
+        try {
+            if (visible) {
+                fx.attach();
+            } else {
+                fx.clearTransient();
+                fx.detach();
+            }
+        } catch (Throwable ignored) {}
+    }
+
     private void forceOverlayVisible(boolean visible) {
+        // 特效层和桌宠同生同灭，避免锁屏时桌宠先没、拖影还留在屏幕上
+        setFxVisible(visible);
         for (PetWindow p : windows) {
             try { p.forceOverlayVisible(visible); } catch (Throwable ignored) {}
         }
@@ -610,6 +654,8 @@ public final class PetManager {
         affectionTouch(p);
         bump(p, line);
         haptic(16);
+        // 内置双击开关：在原有害羞回应之后弹出悬浮聊天窗（原 LSPosed ModifyDoubleTap）
+        if (SettingsStore.get(app).doubleTapChat) showFloatingChat(p);
     }
 
     public void onFlyingTap(PetWindow p, float speed, float rawX, float rawY) {
@@ -1275,6 +1321,12 @@ public final class PetManager {
 
     public void openChat(PetWindow target) {
         menuPet = null;
+        // 悬浮聊天还开着时先收起，避免两套输入框同时抢焦点（原模块也是先 dismiss 再跳页）
+        if (floatingChat != null) {
+            FloatingChat fc = floatingChat;
+            floatingChat = null;
+            try { fc.dismiss(); } catch (Throwable ignored) {}
+        }
         PetWindow p = target != null ? target : primary();
         if (p == null) {
             Ui.toast(app, "先唤醒桌宠再聊天");
@@ -1328,9 +1380,11 @@ public final class PetManager {
         screenOff = true;
         SettingsStore ss = SettingsStore.get(app);
         if (!ss.showOnAod) {
+            // 先收起特效，再暂停 WebView，拖影不会比桌宠晚消失
+            setFxVisible(false);
             for (PetWindow p : windows) p.onScreenOff();
             aodHidden = true;
-            // 回退 LSPosed 式移除：只隐藏窗口，解锁后原窗口恢复，避免快速亮屏丢动画
+            // 只隐藏窗口，解锁后原窗口恢复，避免快速亮屏丢动画
             forceOverlayVisible(false);
         } else {
             // 开启 AOD 时保留锁屏桌宠，不暂停 WebView，避免息屏后桌宠静止
@@ -1353,9 +1407,16 @@ public final class PetManager {
             if (locked) {
                 aodHidden = true;
                 forceOverlayVisible(false);
+                setFxVisible(false);
                 return;
             }
             aodHidden = false;
+            setFxVisible(true);
+            // 通话收起期间窗口可能已被移除，亮屏解锁后重建
+            if (windows.isEmpty()) {
+                restoreShelvedPets();
+                return;
+            }
             for (PetWindow p : windows) p.onScreenOn();
             if (!windows.isEmpty() && !uiVisible && !overlayPanelVisible) forceOverlayVisible(true);
             startTimers();
@@ -1396,6 +1457,14 @@ public final class PetManager {
         if (keyguardHiddenState != null && keyguardHiddenState == hide) return;
         keyguardHiddenState = hide;
         aodHidden = hide;
+        if (!hide) {
+            // 通话收起期间窗口被移除时，把重建任务放到本轮轮询之后，避免轮询链里重入 start()
+            if (windows.isEmpty() && shouldRestoreShelvedPets()) {
+                main.post(this::restoreShelvedPets);
+                return;
+            }
+        }
+        setFxVisible(!hide);
         forceOverlayVisible(!hide);
     }
 
@@ -1405,10 +1474,108 @@ public final class PetManager {
         SettingsStore ss = SettingsStore.get(app);
         if (!ss.showOnAod) {
             aodHidden = false;
+            setFxVisible(true);
             for (PetWindow p : windows) p.onScreenOn();
-            if (!windows.isEmpty() && !uiVisible && !overlayPanelVisible) forceOverlayVisible(true);
+            if (windows.isEmpty()) {
+                restoreShelvedPets();
+            } else if (!uiVisible && !overlayPanelVisible) {
+                forceOverlayVisible(true);
+            }
         }
         startTimers();
+    }
+
+    /** 是否有任意宠物处于唤醒状态；全部收起时不应因为解锁/通话结束被强行拉回来。 */
+    private boolean anyPetActive(SettingsStore ss) {
+        if (ss == null) return false;
+        for (SettingsStore.PetSpec sp : ss.pets) if (sp.active) return true;
+        return false;
+    }
+
+    /** 被锁屏移除后，当前是否适合重建桌宠。 */
+    private boolean shouldRestoreShelvedPets() {
+        if (hostCtx == null || started || callHidden) return false;
+        SettingsStore ss = SettingsStore.get(app);
+        if (!ss.enabled || !anyPetActive(ss)) return false;
+        if (screenOff || isKeyguardLocked()) return false;
+        return true;
+    }
+
+    /** 重建被锁屏/通话移除的桌宠窗口。 */
+    private boolean restoreShelvedPets() {
+        if (!shouldRestoreShelvedPets()) return false;
+        Log.i(TAG, "restore shelved pets");
+        start(hostCtx, winType);
+        return true;
+    }
+
+    /* ---------------- 通话时收起（原 LSPosed ModifyHideOnCall 内置） ---------------- */
+
+    /** 启动通话状态轮询（1.5 秒首查，之后 2 秒一次，只在桌宠运行或收起期间跑）。 */
+    private void ensureCallWatcher() {
+        SettingsStore ss = SettingsStore.get(app);
+        if (!ss.hideOnCall && !callHidden) return;
+        if (!callPollScheduled) {
+            callPollScheduled = true;
+            main.postDelayed(callPoll, 1500);
+        }
+    }
+
+    /** 系统电话、微信语音/视频通话都会切到通话音频模式，用模式判断覆盖面最广。 */
+    private boolean isInCall() {
+        try {
+            AudioManager am = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) {
+                int mode = am.getMode();
+                if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {}
+        try {
+            TelephonyManager tm = (TelephonyManager) app.getSystemService(Context.TELEPHONY_SERVICE);
+            if (tm != null) {
+                int state = tm.getCallState();
+                if (state == TelephonyManager.CALL_STATE_RINGING
+                        || state == TelephonyManager.CALL_STATE_OFFHOOK) return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    private void pollCallState() {
+        if (callHidden) {
+            // 收起期间不依赖 started：窗口已经销毁，只能靠这里恢复
+            if (!isInCall()) restoreAfterCall();
+            return;
+        }
+        if (!SettingsStore.get(app).hideOnCall) return;
+        if (windows.isEmpty() || !started) return;
+        if (isInCall()) hideForCall();
+    }
+
+    /** 通话开始：记下位置后真正从 WindowManager 移除，避免悬浮层压住通话界面。 */
+    private void hideForCall() {
+        if (windows.isEmpty()) return;
+        for (PetWindow p : windows) {
+            try { p.savePositionNow(); } catch (Throwable ignored) {}
+        }
+        Log.i(TAG, "hide pets for call");
+        // stopInternal 会清掉全部回调，所以先记状态，再重新挂通话轮询
+        stopInternal(false);
+        callHidden = true;
+        ensureCallWatcher();
+    }
+
+    /** 通话结束：把桌面上的桌宠按原来的活动状态重建回来。 */
+    private void restoreAfterCall() {
+        callHidden = false;
+        Log.i(TAG, "restore pets after call");
+        if (screenOff || isKeyguardLocked()) {
+            // 还在锁屏/息屏：交给锁屏轮询在解锁后恢复
+            return;
+        }
+        restoreShelvedPets();
     }
 
     private void scheduleLockRemove(long delayMs) {
@@ -1667,7 +1834,7 @@ public final class PetManager {
                 fx.setTargets(targets);
                 fx.setGame(false, 0, 0, 0);
                 fx.setAutoScore(false, 0, 0, 0);
-                fx.detach(); fx.attach();
+                if (!fxHidden) { fx.detach(); fx.attach(); }
             }
             showGameExit();
             ensureTicker();
@@ -1693,7 +1860,7 @@ public final class PetManager {
             }
             gameJoyX = screenW / 2f;
             gameJoyY = screenH - Ui.dpf(app, 155);
-            if (fx != null) { fx.detach(); fx.attach(); }
+            if (fx != null && !fxHidden) { fx.detach(); fx.attach(); }
             riceVX = 0;
             riceJoyX = 0;
             riceMoving = false;
@@ -3145,9 +3312,15 @@ public final class PetManager {
     /* ---------------- 屏幕变化 / 振动 ---------------- */
 
     public void onScreenChanged() {
-        screenW = Ui.screenW(hostCtx != null ? hostCtx : app);
-        screenH = Ui.screenH(hostCtx != null ? hostCtx : app);
-        for (PetWindow p : windows) p.onScreenChanged(screenW, screenH);
+        int oldW = screenW;
+        int oldH = screenH;
+        int newW = Ui.screenW(hostCtx != null ? hostCtx : app);
+        int newH = Ui.screenH(hostCtx != null ? hostCtx : app);
+        // 亮度/刷新率变化也会走到这里；尺寸没变就不做重排，避免无谓的 applyPosition
+        if (newW == oldW && newH == oldH) return;
+        screenW = newW;
+        screenH = newH;
+        for (PetWindow p : windows) p.onScreenChanged(oldW, oldH, screenW, screenH);
         if (!isAccessibilityOverlay()) {
             // 普通悬浮窗在旋转后有时仍按旧窗口坐标布局，重新挂载一次最稳
             for (PetWindow p : windows) {
@@ -3197,10 +3370,17 @@ public final class PetManager {
         }
         if (stashed) {
             PetWindow sp = primary();
-            if (sp != null) sp.stashToEdge();
+            if (sp != null) {
+                // 收纳前的位置也要跟着屏幕换算，否则还原时会回到竖屏坐标
+                float[] pos = PetWindow.mapForRotation(stashX, stashY, oldW, oldH,
+                        screenW, screenH, sp.w());
+                stashX = pos[0];
+                stashY = pos[1];
+                sp.stashToEdge();
+            }
             if (stashWhisper != null) stashWhisper.onScreenChanged(screenW, screenH);
         }
-        if (fx != null) {
+        if (fx != null && !fxHidden) {
             fx.detach();
             fx.attach();
         }

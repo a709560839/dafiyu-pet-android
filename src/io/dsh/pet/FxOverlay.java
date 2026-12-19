@@ -137,6 +137,8 @@ public final class FxOverlay {
         } catch (Throwable ignored) {}
     }
 
+    public boolean isAttached() { return added; }
+
     public void detach() {
         if (!added) return;
         try { wm.removeView(view); } catch (Throwable ignored) {}
@@ -244,6 +246,14 @@ public final class FxOverlay {
         this.score = score;
         this.combo = combo;
         this.timeLeftMs = timeLeftMs;
+        view.invalidate();
+    }
+
+    /** 只清拖影/粒子/飘字，保留游戏目标与饭团状态。 */
+    public void clearTransient() {
+        particles.clear();
+        texts.clear();
+        trails.clear();
         view.invalidate();
     }
 
